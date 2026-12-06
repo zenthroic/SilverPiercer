@@ -48,7 +48,12 @@ public class SpaceDocuments extends DocumentsProvider {
         return cursor;
     }
 
-    private static File base(String name) throws FileNotFoundException {
+    private boolean blocked() {
+        return getContext() == null || !Guard.componentPresent(getContext());
+    }
+
+    private File base(String name) throws FileNotFoundException {
+        if (blocked()) throw new FileNotFoundException(name);
         File dir;
         if (DATA.equals(name)) dir = BEnvironment.getUserDir(0);
         else if (SDCARD.equals(name)) dir = BEnvironment.getExternalUserDir(0);
@@ -57,7 +62,7 @@ public class SpaceDocuments extends DocumentsProvider {
         return dir;
     }
 
-    private static File file(String id) throws FileNotFoundException {
+    private File file(String id) throws FileNotFoundException {
         String[] parts = id.split("/", 2);
         File result = base(parts[0]);
         if (parts.length == 2) {
@@ -123,7 +128,9 @@ public class SpaceDocuments extends DocumentsProvider {
     public Cursor queryChildDocuments(String parent, String[] projection, String sort)
             throws FileNotFoundException {
         MatrixCursor cursor = new MatrixCursor(projection != null ? projection : COLUMNS);
-        if (TOP.equals(parent)) {
+        if (blocked()) {
+            return cursor; // component missing: look empty
+        } else if (TOP.equals(parent)) {
             addRow(cursor, DATA);
             addRow(cursor, SDCARD);
         } else {

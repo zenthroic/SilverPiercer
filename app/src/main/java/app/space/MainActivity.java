@@ -87,7 +87,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        refresh();
+        background(() -> {
+            boolean ok = Guard.run(this);
+            if (!ok) {
+                runOnUiThread(() -> {
+                    startActivity(new Intent(this, ComponentMissingActivity.class));
+                    finish();
+                });
+                return;
+            }
+            refresh();
+        });
     }
 
     private int dp(int value) {

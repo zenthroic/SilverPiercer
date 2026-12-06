@@ -34,6 +34,7 @@ import top.niunaijun.blackbox.entity.pm.InstallResult;
 public class MainActivity extends Activity {
     private static final int USER = 0;
     private static final int PICK_APK = 1;
+    private static final int SAVE_LOG = 3;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final List<ApplicationInfo> apps = new ArrayList<>();
@@ -72,10 +73,11 @@ public class MainActivity extends Activity {
         Button add = new Button(this);
         add.setText("+ Add");
         add.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setItems(new String[]{"APK / XAPK / APKS file", "Installed app", "Google services (GMS)"}, (d, which) -> {
+                .setItems(new String[]{"APK / XAPK / APKS file", "Installed app", "Google services (GMS)", "Save logs"}, (d, which) -> {
                     if (which == 0) pickApk();
                     else if (which == 1) pickInstalled();
-                    else addGms();
+                    else if (which == 2) addGms();
+                    else saveLogs();
                 }).show());
         root.addView(add);
         setContentView(root);
@@ -164,8 +166,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != PICK_APK || result != RESULT_OK || data == null) return;
+        if (result != RESULT_OK || data == null) return;
         Uri uri = data.getData();
+        if (request == SAVE_LOG) writeLogs(uri);
+        if (request != PICK_APK) return;
         toast("Installing...");
         background(() -> {
             File file = File.createTempFile("import", ".bin", getCacheDir());
@@ -209,6 +213,32 @@ public class MainActivity extends Activity {
             Bundles.install(this, new File(info.sourceDir), splits, new ArrayList<>());
             toast("Installed");
             refresh();
+        });
+    }
+
+    private void saveLogs() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TITLE, "space-log.txt");
+        startActivityForResult(intent, SAVE_LOG);
+    }
+
+    /** Virtual apps run under our UID, so their log lines are readable here. Stays on the device. */
+    private void writeLogs(Uri uri) {
+        background(() -> {
+            Process process = new ProcessBuilder("logcat", "-d", "-v", "threadtime",
+                    "-b", "main,system,crash", "-t", "20000").redirectErrorStream(true).start();
+            try (InputStream in = process.getInputStream();
+                 java.io.OutputStream out = getContentResolver().openOutputStream(uri)) {
+                out.write(("Android " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + "), "
+                        + Build.MODEL + ", " + Build.CPU_ABI + "\n").getBytes("UTF-8"));
+                byte[] buffer = new byte[65536];
+                for (int n; (n = in.read(buffer)) != -1; ) out.write(buffer, 0, n);
+            } finally {
+                process.destroy();
+            }
+            toast("Logs saved");
         });
     }
 

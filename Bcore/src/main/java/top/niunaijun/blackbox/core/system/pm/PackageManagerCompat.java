@@ -304,6 +304,20 @@ public class PackageManagerCompat {
         ai.processName = BPackageManagerService.fixProcessName(p.packageName, ai.packageName);
         ai.publicSourceDir = sourceDir;
         ai.sourceDir = sourceDir;
+        if (!p.installOption.isFlag(InstallOption.FLAG_SYSTEM)) {
+            java.io.File[] splits = top.niunaijun.blackbox.utils.SplitInstaller.list(ai.packageName);
+            if (splits.length > 0) {
+                String[] paths = new String[splits.length];
+                String[] names = new String[splits.length];
+                for (int i = 0; i < splits.length; i++) {
+                    paths[i] = splits[i].getAbsolutePath();
+                    names[i] = splits[i].getName().replace(".apk", "");
+                }
+                ai.splitSourceDirs = paths;
+                ai.splitPublicSourceDirs = paths;
+                if (android.os.Build.VERSION.SDK_INT >= 26) ai.splitNames = names;
+            }
+        }
         ai.uid = p.mExtras.appId;
 
 
@@ -369,6 +383,9 @@ public class PackageManagerCompat {
         if (ps != null) {
             AssetManager assets = BRAssetManager.get()._new();
             BRAssetManager.get(assets).addAssetPath(ps.pkg.baseCodePath);
+            for (java.io.File split : top.niunaijun.blackbox.utils.SplitInstaller.list(appInfo.packageName)) {
+                BRAssetManager.get(assets).addAssetPath(split.getAbsolutePath());
+            }
             Resources hostRes = context.getResources();
             return new Resources(assets, hostRes.getDisplayMetrics(), hostRes.getConfiguration());
         }

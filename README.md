@@ -8,6 +8,7 @@ Changes: new minimal app module; log upload removed from the engine.
 
 ## Limits
 - Not compiled or device-tested yet.
-- Split-APK installed apps and .apks/.xapk files are not supported.
-- OBB files of an installed app are not copied; the clone gets its own empty storage.
+- XAPK / APKS / APKM bundles and split installed apps are supported (untested on device).
+- OBB is imported from XAPK files only, not copied from installed apps.
+- On 64-bit phones only 64-bit (or pure Java) apps run.
 - GMS is taken from the device and is best effort.

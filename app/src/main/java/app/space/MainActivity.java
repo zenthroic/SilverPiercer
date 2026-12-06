@@ -22,7 +22,6 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -73,7 +72,7 @@ public class MainActivity extends Activity {
         Button add = new Button(this);
         add.setText("+ Add");
         add.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setItems(new String[]{"APK file", "Installed app", "Google services (GMS)"}, (d, which) -> {
+                .setItems(new String[]{"APK / XAPK / APKS file", "Installed app", "Google services (GMS)"}, (d, which) -> {
                     if (which == 0) pickApk();
                     else if (which == 1) pickInstalled();
                     else addGms();
@@ -158,7 +157,7 @@ public class MainActivity extends Activity {
     private void pickApk() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("application/vnd.android.package-archive");
+                .setType("*/*");
         startActivityForResult(intent, PICK_APK);
     }
 
@@ -169,25 +168,18 @@ public class MainActivity extends Activity {
         Uri uri = data.getData();
         toast("Installing...");
         background(() -> {
-            try (InputStream in = getContentResolver().openInputStream(uri)) {
-                File apk = File.createTempFile("import", ".apk", getCacheDir());
-                try {
-                    try (OutputStream out = new java.io.FileOutputStream(apk)) {
-                        byte[] buffer = new byte[65536];
-                        for (int n; (n = in.read(buffer)) != -1; ) out.write(buffer, 0, n);
-                    }
-                    install(apk);
-                } finally {
-                    apk.delete();
+            File file = File.createTempFile("import", ".bin", getCacheDir());
+            try {
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    Bundles.copy(in, file);
                 }
+                Bundles.installFile(this, file);
+                toast("Installed");
+                refresh();
+            } finally {
+                file.delete();
             }
         });
-    }
-
-    private void install(File apk) {
-        InstallResult result = BlackBoxCore.get().installPackageAsUser(apk, USER);
-        toast(result.success ? "Installed" : "Failed: " + result.msg);
-        refresh();
     }
 
     private void pickInstalled() {
@@ -206,14 +198,18 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Installs from a copy of the APK, so the clone survives removal of the original. */
+    /** Installs from copies of the APKs, so the clone survives removal of the original. */
     private void cloneApp(ApplicationInfo info) {
-        if (info.splitSourceDirs != null && info.splitSourceDirs.length > 0) {
-            toast("Split APK app: not supported yet");
-            return;
-        }
         toast("Installing...");
-        background(() -> install(new File(info.sourceDir)));
+        background(() -> {
+            List<File> splits = new ArrayList<>();
+            if (info.splitSourceDirs != null) {
+                for (String path : info.splitSourceDirs) splits.add(new File(path));
+            }
+            Bundles.install(this, new File(info.sourceDir), splits, new ArrayList<>());
+            toast("Installed");
+            refresh();
+        });
     }
 
     private void addGms() {

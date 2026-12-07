@@ -31,6 +31,9 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
 
     private static AppInstrumentation sAppInstrumentation;
 
+    /** Optional host hook: registered on every virtual app's Application. */
+    public static Application.ActivityLifecycleCallbacks sLifecycleHook;
+
     public static AppInstrumentation get() {
         if (sAppInstrumentation == null) {
             synchronized (AppInstrumentation.class) {
@@ -137,6 +140,9 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
     @Override
     public void callApplicationOnCreate(Application app) {
         checkHCallback();
+        try {
+            if (sLifecycleHook != null) app.registerActivityLifecycleCallbacks(sLifecycleHook);
+        } catch (Throwable ignored) {}
         super.callApplicationOnCreate(app);
     }
 

@@ -10,6 +10,7 @@ public class App extends Application {
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
+        top.niunaijun.blackbox.fake.delegate.AppInstrumentation.sLifecycleHook = new AppLock();
         BlackBoxCore core = BlackBoxCore.get();
         core.closeCodeInit();
         core.onBeforeMainApplicationAttach(this, base);

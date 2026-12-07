@@ -14,6 +14,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import android.widget.FrameLayout;
 import android.widget.Button;
 import android.widget.GridView;
 import android.widget.LinearLayout;
@@ -36,6 +37,10 @@ public class MainActivity extends Activity {
     private static final int PICK_APK = 1;
     private static final int SAVE_LOG = 3;
 
+    private FrameLayout frame;
+    private ArticleView article;
+    private PinView pinOverlay;
+
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final List<ApplicationInfo> apps = new ArrayList<>();
     private final BaseAdapter adapter = new BaseAdapter() {
@@ -45,10 +50,10 @@ public class MainActivity extends Activity {
         @Override public View getView(int i, View old, ViewGroup parent) {
             TextView v = old instanceof TextView ? (TextView) old : new TextView(MainActivity.this);
             ApplicationInfo info = apps.get(i);
-            android.graphics.drawable.Drawable icon = info.loadIcon(getPackageManager());
+            android.graphics.drawable.Drawable icon = Look.icon(MainActivity.this, info);
             icon.setBounds(0, 0, dp(52), dp(52));
             v.setCompoundDrawables(null, icon, null, null);
-            v.setText(info.loadLabel(getPackageManager()));
+            v.setText(Look.label(MainActivity.this, info));
             v.setGravity(Gravity.CENTER);
             v.setMaxLines(2);
             v.setPadding(dp(4), dp(12), dp(4), dp(12));
@@ -62,6 +67,17 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setFitsSystemWindows(true);
+
+        TextView gear = new TextView(this);
+        gear.setText("\u2699");
+        gear.setTextSize(24);
+        gear.setGravity(Gravity.CENTER);
+        gear.setPadding(dp(16), dp(8), dp(16), dp(8));
+        gear.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.END);
+        bar.addView(gear);
+        root.addView(bar);
 
         GridView grid = new GridView(this);
         grid.setNumColumns(4);
@@ -80,13 +96,80 @@ public class MainActivity extends Activity {
                     else saveLogs();
                 }).show());
         root.addView(add);
-        setContentView(root);
+
+        frame = new FrameLayout(this);
+        frame.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        article = new ArticleView(this, this::showPin);
+        frame.addView(article, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(frame);
+        applyPrivacy();
         askStorage();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // keep the recents snapshot looking like the article reader
+        if (Store.privacyOn()) {
+            removePin();
+            article.setVisibility(View.VISIBLE);
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (pinOverlay != null) {
+            removePin();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    private void applyPrivacy() {
+        boolean on = Store.privacyOn();
+        boolean covered = on && !Gate.isUnlocked();
+        article.setVisibility(covered ? View.VISIBLE : View.GONE);
+        if (!covered) removePin();
+        taskLook(on);
+    }
+
+    private void showPin() {
+        if (pinOverlay != null) return;
+        pinOverlay = new PinView(this, "Enter PIN", pin -> {
+            if (Store.checkPrivacyPin(pin)) {
+                Gate.unlock();
+                applyPrivacy();
+                refresh();
+            } else {
+                removePin(); // wrong PIN: silently back to the article
+            }
+        });
+        frame.addView(pinOverlay, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void removePin() {
+        if (pinOverlay != null) {
+            frame.removeView(pinOverlay);
+            pinOverlay = null;
+        }
+    }
+
+    private void taskLook(boolean articles) {
+        android.graphics.Bitmap bitmap = null;
+        if (articles) {
+            android.graphics.drawable.Drawable d = getResources().getDrawable(R.drawable.icon_articles, null);
+            bitmap = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888);
+            d.setBounds(0, 0, 96, 96);
+            d.draw(new android.graphics.Canvas(bitmap));
+        }
+        setTaskDescription(new android.app.ActivityManager.TaskDescription(
+                articles ? "SilverArticles" : (String) null, bitmap));
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        applyPrivacy();
         background(() -> {
             boolean ok = Guard.run(this);
             if (!ok) {
@@ -143,6 +226,22 @@ public class MainActivity extends Activity {
     }
 
     private void launch(String pkg) {
+        if (Store.isLocked(pkg)) {
+            PinDialog.show(this, "Enter PIN", (pin, d) -> {
+                if (Store.checkLockPin(pin)) {
+                    d.dismiss();
+                    Store.grantAuth(pkg);
+                    start(pkg);
+                } else {
+                    d.setTitle("Wrong PIN");
+                }
+            });
+        } else {
+            start(pkg);
+        }
+    }
+
+    private void start(String pkg) {
         background(() -> {
             if (!BlackBoxCore.get().launchApk(pkg, USER)) toast("Could not launch");
         });

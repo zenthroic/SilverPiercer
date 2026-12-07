@@ -11,12 +11,23 @@
         android:icon="@drawable/icon"
         android:label="Space"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true" />
+        <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity-alias android:name=".LauncherNormal" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias android:name=".LauncherArticles" android:targetActivity=".MainActivity"
+            android:exported="true" android:enabled="false"
+            android:icon="@drawable/icon_articles" android:label="SilverArticles">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity android:name=".ComponentMissingActivity" android:exported="false" android:excludeFromRecents="true" />
         <provider
             android:name=".SpaceDocuments"

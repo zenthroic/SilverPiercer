@@ -20,12 +20,63 @@ static bool hasPathPrefix(const char *path, const char *prefix, size_t prefixLen
     return path[prefixLen] == '\0' || path[prefixLen] == '/' || prefix[prefixLen - 1] == '/';
 }
 
+// True when the path has "//", "/./" or "/../" style segments (or ends in "/." or "/..").
+static bool needsNormalize(const char *path) {
+    for (const char *p = path; *p; ++p) {
+        if (p[0] != '/') continue;
+        if (p[1] == '/') return true;
+        if (p[1] == '.') {
+            if (p[2] == '\0' || p[2] == '/') return true;
+            if (p[2] == '.' && (p[3] == '\0' || p[3] == '/')) return true;
+        }
+    }
+    return false;
+}
+
+// Lexical normalisation of an absolute path into out. Symlinks are not resolved.
+static bool normalizePath(const char *in, char *out, size_t outLen) {
+    size_t o = 0;
+    const char *p = in;
+    while (*p) {
+        while (*p == '/') ++p;
+        if (!*p) break;
+        const char *s = p;
+        while (*p && *p != '/') ++p;
+        size_t l = (size_t) (p - s);
+        if (l == 1 && s[0] == '.') continue;
+        if (l == 2 && s[0] == '.' && s[1] == '.') {
+            while (o > 0 && out[o - 1] != '/') --o;
+            if (o > 0) --o;
+            continue;
+        }
+        if (o + 1 + l + 1 > outLen) return false;
+        out[o++] = '/';
+        memcpy(out + o, s, l);
+        o += l;
+    }
+    if (o == 0) {
+        if (outLen < 2) return false;
+        out[o++] = '/';
+    }
+    out[o] = '\0';
+    return true;
+}
+
 bool IO::redirectPathBuf(const char *path, char *out, size_t outLen) {
     if (path == nullptr || path[0] != '/' || out == nullptr || outLen == 0) {
         return false;
     }
+    // "/a/../b" must be matched as "/b": otherwise ".." climbs out of (or into) a rule root.
+    const char *src = path;
+    if (needsNormalize(path)) {
+        if (!normalizePath(path, out, outLen)) {
+            ALOGE("IO: path too long to normalize, keeping original: %s", path);
+            return false;
+        }
+        src = out;
+    }
     // Already inside the virtual root (same guard the Java side uses).
-    if (strstr(path, "/blackbox/")) {
+    if (strstr(src, "/blackbox/")) {
         return false;
     }
 
@@ -36,22 +87,23 @@ bool IO::redirectPathBuf(const char *path, char *out, size_t outLen) {
     for (const RelocateInfo &info : relocate_rule) {
         size_t relocateLen = strlen(info.relocatePath);
         // Path was already relocated by an earlier hook layer: never relocate twice.
-        if (hasPathPrefix(path, info.relocatePath, relocateLen)) {
+        if (hasPathPrefix(src, info.relocatePath, relocateLen)) {
             pthread_rwlock_unlock(&relocate_lock);
             return false;
         }
         size_t targetLen = strlen(info.targetPath);
-        if (targetLen > bestLen && hasPathPrefix(path, info.targetPath, targetLen)) {
+        if (targetLen > bestLen && hasPathPrefix(src, info.targetPath, targetLen)) {
             best = &info;
             bestLen = targetLen;
         }
     }
     if (best != nullptr) {
         size_t relocateLen = strlen(best->relocatePath);
-        size_t restLen = strlen(path + bestLen);
+        size_t restLen = strlen(src + bestLen);
         if (relocateLen + restLen + 1 <= outLen) {
+            // src may alias out (normalised path): move the tail first, then the prefix.
+            memmove(out + relocateLen, src + bestLen, restLen + 1);
             memcpy(out, best->relocatePath, relocateLen);
-            memcpy(out + relocateLen, path + bestLen, restLen + 1);
             redirected = true;
         } else {
             ALOGE("IO: relocated path too long, keeping original: %s", path);

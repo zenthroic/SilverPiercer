@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
+#include <sys/prctl.h>
 
 #define DIAG_TAG "BBDiag"
 #define DLOGE(...) __android_log_print(ANDROID_LOG_ERROR, DIAG_TAG, __VA_ARGS__)
@@ -33,12 +34,21 @@ static const char *sigName(int s) {
     }
 }
 
+static thread_local bool sInHandler = false;
+
 static void diagSignalHandler(int sig, siginfo_t *info, void *ctx) {
+    // Never log recursively: a fault inside this handler goes straight to the old handler.
+    bool nested = sInHandler;
+    sInHandler = true;
     char tname[32] = {0};
-    pthread_getname_np(pthread_self(), tname, sizeof(tname));
-    DLOGE("NATIVE SIGNAL %s(%d) code=%d addr=%p pid=%d tid=%d thread=%s",
+    if (!nested) {
+        // prctl(PR_GET_NAME) works on every API level (pthread_getname_np needs API 26).
+        prctl(PR_GET_NAME, (unsigned long) tname, 0, 0, 0);
+    }
+    if (!nested) DLOGE("NATIVE SIGNAL %s(%d) code=%d addr=%p pid=%d tid=%d thread=%s",
           sigName(sig), sig, info ? info->si_code : -1, info ? info->si_addr : nullptr,
           getpid(), (int) syscall(SYS_gettid), tname);
+    sInHandler = false;
 
     struct sigaction *o = &sOld[sig];
     if ((o->sa_flags & SA_SIGINFO) && o->sa_sigaction) {

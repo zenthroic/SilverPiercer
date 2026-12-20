@@ -7,7 +7,15 @@
 #include "BoxCore.h"
 
 HOOK_JNI(jstring, nativeLoad, JNIEnv *env, jobject obj, jstring name, jobject class_loader) {
+    if (name == nullptr) {
+        ALOGE("nativeLoad: null library name, passing through");
+        return orig_nativeLoad(env, obj, name, class_loader);
+    }
     const char *nameC = env->GetStringUTFChars(name, JNI_FALSE);
+    if (nameC == nullptr) {
+        ALOGE("nativeLoad: GetStringUTFChars failed (OOM?)");
+        return orig_nativeLoad(env, obj, name, class_loader);
+    }
     ALOGD("nativeLoad: %s", nameC);
     jstring result = orig_nativeLoad(env, obj, name, class_loader);
     env->ReleaseStringUTFChars(name, nameC);
@@ -16,7 +24,15 @@ HOOK_JNI(jstring, nativeLoad, JNIEnv *env, jobject obj, jstring name, jobject cl
 
 HOOK_JNI(jstring, nativeLoad2, JNIEnv *env, jobject obj, jstring name, jobject class_loader,
          jobject caller) {
+    if (name == nullptr) {
+        ALOGE("nativeLoad2: null library name, passing through");
+        return orig_nativeLoad2(env, obj, name, class_loader, caller);
+    }
     const char *nameC = env->GetStringUTFChars(name, JNI_FALSE);
+    if (nameC == nullptr) {
+        ALOGE("nativeLoad2: GetStringUTFChars failed (OOM?)");
+        return orig_nativeLoad2(env, obj, name, class_loader, caller);
+    }
     ALOGD("nativeLoad: %s", nameC);
     jstring result = orig_nativeLoad2(env, obj, name, class_loader, caller);
     env->ReleaseStringUTFChars(name, nameC);

@@ -17,9 +17,16 @@ public class CrashHandler implements Thread.UncaughtExceptionHandler {
 
     @Override
     public void uncaughtException(Thread t, Throwable e) {
-        if (BlackBoxCore.get().getExceptionHandler() != null) {
-            BlackBoxCore.get().getExceptionHandler().uncaughtException(t, e);
+        Diagnostics.logUncaught(t, e, BlackBoxCore.getContext());
+        try {
+            if (BlackBoxCore.get().getExceptionHandler() != null) {
+                BlackBoxCore.get().getExceptionHandler().uncaughtException(t, e);
+            }
+        } catch (Throwable handlerError) {
+            android.util.Log.e(Diagnostics.TAG, "custom exception handler failed", handlerError);
         }
-        mDefaultHandler.uncaughtException(t, e);
+        if (mDefaultHandler != null) {
+            mDefaultHandler.uncaughtException(t, e);
+        }
     }
 }

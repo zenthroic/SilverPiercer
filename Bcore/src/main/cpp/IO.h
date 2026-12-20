@@ -6,6 +6,7 @@
 #define VIRTUALM_IO_H
 
 #include <jni.h>
+#include <stddef.h>
 
 #include <list>
 #include <iostream>
@@ -29,6 +30,11 @@ public:
     static jobject redirectPath(JNIEnv *env, jobject path);
 
     static const char *redirectPath(const char *__path);
+
+    // Thread-safe native redirect for absolute paths. Writes the relocated path into
+    // out and returns true only when a rule applied; returns false (out untouched)
+    // when the path should be used as-is.
+    static bool redirectPathBuf(const char *path, char *out, size_t outLen);
 };
 
 

@@ -12,7 +12,14 @@
 static bool hideXposedClass = false;
 
 HOOK_JNI(jobject, findLoadedClass, JNIEnv *env, jobject obj, jobject class_loader, jstring name) {
+    if (name == nullptr) {
+        return orig_findLoadedClass(env, obj, class_loader, name);
+    }
     const char * nameC = env->GetStringUTFChars(name, JNI_FALSE);
+    if (nameC == nullptr) {
+        ALOGE("findLoadedClass: GetStringUTFChars failed (OOM?)");
+        return orig_findLoadedClass(env, obj, class_loader, name);
+    }
 
     if (hideXposedClass) {
         if (strstr(nameC, "de/robv/android/xposed/") ||

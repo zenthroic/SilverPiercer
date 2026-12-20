@@ -354,12 +354,19 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             int uid = (Integer) args[0];
+            final int origUid = uid;
             if (uid == BlackBoxCore.getHostUid()) {
                 args[0] = BActivityThread.getBUid();
                 uid = (int) args[0];
             }
             String[] packagesForUid = BlackBoxCore.getBPackageManager().getPackagesForUid(uid);
             Slog.d(TAG, args[0] + " , " + BActivityThread.getAppProcessName() + " GetPackagesForUid: " + Arrays.toString(packagesForUid));
+            if (packagesForUid == null || packagesForUid.length == 0) {
+                // Unknown to virtual PM (e.g. system uid): ask the real PM instead of returning null.
+                args[0] = origUid;
+                Slog.w(TAG, "GetPackagesForUid empty for uid " + origUid + ", falling back to host");
+                return method.invoke(who, args);
+            }
             return packagesForUid;
         }
     }

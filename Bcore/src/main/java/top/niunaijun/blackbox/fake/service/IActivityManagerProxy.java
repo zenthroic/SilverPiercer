@@ -164,7 +164,18 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                             .resolveContentProvider(
                                     (String) auth, GET_META_DATA, BActivityThread.getUserId());
                     if (providerInfo == null) {
-                        
+                        // Optional OEM (Vivo/BBK/iQOO) system providers live on the host, not in the
+                        // virtual space. Fall back to the host provider; on failure return null (recoverable).
+                        String a = (String) auth;
+                        if (a.startsWith("com.vivo.") || a.startsWith("com.bbk.") || a.startsWith("com.iqoo.")) {
+                            try {
+                                return method.invoke(who, args);
+                            } catch (Throwable t) {
+                                Slog.w(TAG, "Optional provider unavailable, returning null: " + a, t);
+                            }
+                        } else {
+                            Slog.w(TAG, "Provider not resolved in virtual space: " + a);
+                        }
                         return null;
                     }
 

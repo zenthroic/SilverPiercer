@@ -11,6 +11,7 @@ import java.util.Map;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.core.system.ServiceManager;
 import top.niunaijun.blackbox.core.system.accounts.IBAccountManagerService;
+import top.niunaijun.blackbox.utils.Slog;
 
 
 public class BAccountManager extends BlackManager<IBAccountManagerService> {
@@ -20,6 +21,17 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
         return sBAccountManager;
     }
 
+    // accountService can be null when the binder is unavailable (see BlackManager retry/backoff).
+    // Throw RemoteException so every caller's existing catch handles it and logs the cause.
+    private IBAccountManagerService svc() throws RemoteException {
+        IBAccountManagerService service = getService();
+        if (service == null) {
+            Slog.e(TAG, "accountService is null (binder unavailable), pid=" + android.os.Process.myPid());
+            throw new RemoteException("accountService is null");
+        }
+        return service;
+    }
+
     @Override
     protected String getServiceName() {
         return ServiceManager.ACCOUNT_MANAGER;
@@ -27,7 +39,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public String getPassword(Account account) {
         try {
-            return getService().getPassword(account, BActivityThread.getUserId());
+            return svc().getPassword(account, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -37,7 +49,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public String getUserData(Account account, String key) {
         try {
-            return getService().getUserData(account, key, BActivityThread.getUserId());
+            return svc().getUserData(account, key, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -46,7 +58,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public AuthenticatorDescription[] getAuthenticatorTypes() {
         try {
-            return getService().getAuthenticatorTypes(BActivityThread.getUserId());
+            return svc().getAuthenticatorTypes(BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -55,7 +67,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public Account[] getAccountsForPackage(String packageName, int uid) {
         try {
-            return getService().getAccountsForPackage(packageName, uid, BActivityThread.getUserId());
+            return svc().getAccountsForPackage(packageName, uid, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -64,7 +76,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public Account[] getAccountsByTypeForPackage(String type, String packageName) {
         try {
-            return getService().getAccountsByTypeForPackage(type, packageName, BActivityThread.getUserId());
+            return svc().getAccountsByTypeForPackage(type, packageName, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -73,7 +85,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public Account[] getAccountsAsUser(String type) {
         try {
-            return getService().getAccountsAsUser(type, BActivityThread.getUserId());
+            return svc().getAccountsAsUser(type, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -83,7 +95,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
     public void getAccountByTypeAndFeatures(IAccountManagerResponse response, String accountType,
                                             String[] features) {
         try {
-            getService().getAccountByTypeAndFeatures(response, accountType, features, BActivityThread.getUserId());
+            svc().getAccountByTypeAndFeatures(response, accountType, features, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -92,7 +104,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
     public void getAccountsByFeatures(IAccountManagerResponse response, String accountType,
                                String[] features) {
         try {
-            getService().getAccountsByFeatures(response, accountType, features, BActivityThread.getUserId());
+            svc().getAccountsByFeatures(response, accountType, features, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -100,7 +112,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public boolean addAccountExplicitly(Account account, String password, Bundle extras) {
         try {
-            return getService().addAccountExplicitly(account, password, extras, BActivityThread.getUserId());
+            return svc().addAccountExplicitly(account, password, extras, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -110,7 +122,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
     public void removeAccountAsUser(IAccountManagerResponse response, Account account,
                              boolean expectActivityLaunch) {
         try {
-            getService().removeAccountAsUser(response, account, expectActivityLaunch, BActivityThread.getUserId());
+            svc().removeAccountAsUser(response, account, expectActivityLaunch, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -118,7 +130,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public boolean removeAccountExplicitly(Account account) {
         try {
-            return getService().removeAccountExplicitly(account, BActivityThread.getUserId());
+            return svc().removeAccountExplicitly(account, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -128,7 +140,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
     public void copyAccountToUser(IAccountManagerResponse response, Account account,
                            int userFrom, int userTo) {
         try {
-            getService().copyAccountToUser(response, account, userFrom, userTo);
+            svc().copyAccountToUser(response, account, userFrom, userTo);
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -136,7 +148,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public void invalidateAuthToken(String accountType, String authToken) {
         try {
-            getService().invalidateAuthToken(accountType, authToken, BActivityThread.getUserId());
+            svc().invalidateAuthToken(accountType, authToken, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -144,7 +156,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public String peekAuthToken(Account account, String authTokenType) {
         try {
-            return getService().peekAuthToken(account, authTokenType, BActivityThread.getUserId());
+            return svc().peekAuthToken(account, authTokenType, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -153,7 +165,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public void setAuthToken(Account account, String authTokenType, String authToken) {
         try {
-            getService().setAuthToken(account, authTokenType, authToken, BActivityThread.getUserId());
+            svc().setAuthToken(account, authTokenType, authToken, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -162,7 +174,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public void setPassword(Account account, String password) {
         try {
-            getService().setPassword(account, password, BActivityThread.getUserId());
+            svc().setPassword(account, password, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -170,7 +182,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public void clearPassword(Account account) {
         try {
-            getService().clearPassword(account, BActivityThread.getUserId());
+            svc().clearPassword(account, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -178,7 +190,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public void setUserData(Account account, String key, String value) {
         try {
-            getService().setUserData(account, key, value, BActivityThread.getUserId());
+            svc().setUserData(account, key, value, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -186,7 +198,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public void updateAppPermission(Account account, String authTokenType, int uid, boolean value) {
         try {
-            getService().updateAppPermission(account, authTokenType, uid, value);
+            svc().updateAppPermission(account, authTokenType, uid, value);
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -196,7 +208,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
                       String authTokenType, boolean notifyOnAuthFailure, boolean expectActivityLaunch,
                       Bundle options) {
         try {
-            getService().getAuthToken(response, account, authTokenType, notifyOnAuthFailure, expectActivityLaunch, options, BActivityThread.getUserId());
+            svc().getAuthToken(response, account, authTokenType, notifyOnAuthFailure, expectActivityLaunch, options, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -206,7 +218,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
                     String authTokenType, String[] requiredFeatures, boolean expectActivityLaunch,
                     Bundle options) {
         try {
-            getService().addAccount(response, accountType, authTokenType, requiredFeatures, expectActivityLaunch, options, BActivityThread.getUserId());
+            svc().addAccount(response, accountType, authTokenType, requiredFeatures, expectActivityLaunch, options, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -216,7 +228,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
                           String authTokenType, String[] requiredFeatures, boolean expectActivityLaunch,
                           Bundle options) {
         try {
-            getService().addAccountAsUser(response, accountType, authTokenType, requiredFeatures, expectActivityLaunch, options, BActivityThread.getUserId());
+            svc().addAccountAsUser(response, accountType, authTokenType, requiredFeatures, expectActivityLaunch, options, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -225,7 +237,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
     public void updateCredentials(IAccountManagerResponse response, Account account,
                            String authTokenType, boolean expectActivityLaunch, Bundle options) {
         try {
-            getService().updateCredentials(response, account, authTokenType, expectActivityLaunch, options, BActivityThread.getUserId());
+            svc().updateCredentials(response, account, authTokenType, expectActivityLaunch, options, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -234,7 +246,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
     public void editProperties(IAccountManagerResponse response, String accountType,
                         boolean expectActivityLaunch) {
         try {
-            getService().editProperties(response, accountType, expectActivityLaunch, BActivityThread.getUserId());
+            svc().editProperties(response, accountType, expectActivityLaunch, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -243,7 +255,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
     public void confirmCredentialsAsUser(IAccountManagerResponse response, Account account,
                                   Bundle options, boolean expectActivityLaunch) {
         try {
-            getService().confirmCredentialsAsUser(response, account, options, expectActivityLaunch, BActivityThread.getUserId());
+            svc().confirmCredentialsAsUser(response, account, options, expectActivityLaunch, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -251,7 +263,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public boolean accountAuthenticated(Account account) {
         try {
-            return getService().accountAuthenticated(account, BActivityThread.getUserId());
+            return svc().accountAuthenticated(account, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -261,7 +273,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
     public void getAuthTokenLabel(IAccountManagerResponse response, String accountType,
                            String authTokenType) {
         try {
-            getService().getAuthTokenLabel(response, accountType, authTokenType, BActivityThread.getUserId());
+            svc().getAuthTokenLabel(response, accountType, authTokenType, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -270,7 +282,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
     
     public Map getPackagesAndVisibilityForAccount(Account account) {
         try {
-            return getService().getPackagesAndVisibilityForAccount(account, BActivityThread.getUserId());
+            return svc().getPackagesAndVisibilityForAccount(account, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -280,7 +292,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
     public boolean addAccountExplicitlyWithVisibility(Account account, String password, Bundle extras,
                                                Map visibility) {
         try {
-            return getService().addAccountExplicitlyWithVisibility(account, password, extras, visibility, BActivityThread.getUserId());
+            return svc().addAccountExplicitlyWithVisibility(account, password, extras, visibility, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -289,7 +301,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public boolean setAccountVisibility(Account account, String packageName, int newVisibility) {
         try {
-            return getService().setAccountVisibility(account, packageName, newVisibility, BActivityThread.getUserId());
+            return svc().setAccountVisibility(account, packageName, newVisibility, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -298,7 +310,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public int getAccountVisibility(Account account, String packageName) {
         try {
-            return getService().getAccountVisibility(account, packageName, BActivityThread.getUserId());
+            return svc().getAccountVisibility(account, packageName, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -309,7 +321,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
     
     public Map getAccountsAndVisibilityForPackage(String packageName, String accountType) {
         try {
-            return getService().getAccountsAndVisibilityForPackage(packageName, accountType, BActivityThread.getUserId());
+            return svc().getAccountsAndVisibilityForPackage(packageName, accountType, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -318,7 +330,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public void registerAccountListener(String[] accountTypes, String opPackageName) {
         try {
-            getService().registerAccountListener(accountTypes, opPackageName, BActivityThread.getUserId());
+            svc().registerAccountListener(accountTypes, opPackageName, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
@@ -326,7 +338,7 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
 
     public void unregisterAccountListener(String[] accountTypes, String opPackageName) {
         try {
-            getService().unregisterAccountListener(accountTypes, opPackageName, BActivityThread.getUserId());
+            svc().unregisterAccountListener(accountTypes, opPackageName, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }

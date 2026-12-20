@@ -360,7 +360,9 @@ public class BActivityThread extends IBActivityThread.Stub {
             return;
         try {
             CrashHandler.create();
-        } catch (Throwable ignored) {
+            top.niunaijun.blackbox.core.Diagnostics.install(BlackBoxCore.getContext());
+        } catch (Throwable t) {
+            Slog.e(TAG, "Failed to install crash diagnostics", t);
         }
 
         PackageInfo packageInfo = BlackBoxCore.getBPackageManager().getPackageInfo(packageName, PackageManager.GET_PROVIDERS, BActivityThread.getUserId());

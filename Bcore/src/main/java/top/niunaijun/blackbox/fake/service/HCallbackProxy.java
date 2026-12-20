@@ -73,14 +73,14 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
             try {
                 if (BuildCompat.isPie()) {
                     if (msg.what == BRActivityThreadH.get().EXECUTE_TRANSACTION()) {
-                        if (handleLaunchActivity(msg.obj)) {
+                        if (safeHandleLaunchActivity(msg.obj)) {
                             getH().sendMessageAtFrontOfQueue(Message.obtain(msg));
                             return true;
                         }
                     }
                 } else {
                     if (msg.what == BRActivityThreadH.get().LAUNCH_ACTIVITY()) {
-                        if (handleLaunchActivity(msg.obj)) {
+                        if (safeHandleLaunchActivity(msg.obj)) {
                             getH().sendMessageAtFrontOfQueue(Message.obtain(msg));
                             return true;
                         }
@@ -109,11 +109,23 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
         }
 
         for (Object obj : mActivityCallbacks) {
-            if (BRLaunchActivityItem.getRealClass().getName().equals(obj.getClass().getCanonicalName())) {
+            if (obj != null && BRLaunchActivityItem.getRealClass().getName().equals(obj.getClass().getName())) {
                 return obj;
             }
         }
         return null;
+    }
+
+    // A failure while rewriting the launch intent must not kill the main thread silently;
+    // log it with full context and let the original message proceed (recoverable per activity).
+    private boolean safeHandleLaunchActivity(Object client) {
+        try {
+            return handleLaunchActivity(client);
+        } catch (Throwable t) {
+            Slog.e(TAG, "handleLaunchActivity failed (pkg=" + BActivityThread.getAppPackageName()
+                    + ", process=" + BActivityThread.getAppProcessName() + ")", t);
+            return false;
+        }
     }
 
     private boolean handleLaunchActivity(Object client) {
@@ -169,6 +181,10 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
                 return true;
             }
 
+            if (BActivityThread.currentActivityThread().getPackageInfo() == null) {
+                Slog.w(TAG, "LoadedApk/classloader not resolved yet for " + activityInfo.packageName
+                        + "/" + activityInfo.name);
+            }
             int taskId = BRIActivityManager.get(BRActivityManagerNative.get().getDefault()).getTaskForActivity(token, false);
             BlackBoxCore.getBActivityManager().onActivityCreated(taskId, token, stubRecord.mActivityRecord);
 
@@ -178,6 +194,11 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
                 launchActivityItemContext._set_mInfo(activityInfo);
             } else if (BuildCompat.isS()) {
                 Object record = BRActivityThread.get(BlackBoxCore.mainThread()).getLaunchingActivity(token);
+                if (record == null) {
+                    Slog.e(TAG, "getLaunchingActivity returned null for token " + token
+                            + " (activity=" + activityInfo.name + "), launch left unmodified");
+                    return false;
+                }
                 ActivityThreadActivityClientRecordContext clientRecordContext = BRActivityThreadActivityClientRecord.get(record);
                 clientRecordContext._set_intent(stubRecord.mTarget);
                 clientRecordContext._set_activityInfo(activityInfo);

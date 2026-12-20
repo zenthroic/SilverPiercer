@@ -6,7 +6,15 @@
 #include <sys/stat.h>
 
 HOOK_JNI(jobject, openDexFileNative, JNIEnv *env, jobject obj,jstring sourceName, jstring outputName, jint flags,jobject loader, jobject elements) {
+    if (sourceName == nullptr) {
+        ALOGE("openDexFileNative: null sourceName, passing through");
+        return orig_openDexFileNative(env, obj,sourceName,outputName,flags,loader,elements);
+    }
     const char *sourceNameC = env->GetStringUTFChars(sourceName, JNI_FALSE);
+    if (sourceNameC == nullptr) {
+        ALOGE("openDexFileNative: GetStringUTFChars failed (OOM?)");
+        return orig_openDexFileNative(env, obj,sourceName,outputName,flags,loader,elements);
+    }
     ALOGD("openDexFileNative: %s", sourceNameC);
     if(strstr(sourceNameC,"/blackbox/") != nullptr){
 

@@ -3,6 +3,7 @@
 
 
 #include "BoxCore.h"
+#include "Hook/DiagnosticsHook.h"
 #include "Log.h"
 #include "IO.h"
 #include <jni.h>
@@ -78,6 +79,7 @@ void nativeHook(JNIEnv *env) {
 
     BinderHook::init(env);
     DexFileHook::init(env);
+    DiagnosticsHook::init();
 }
 
 void hideXposed(JNIEnv *env, jclass clazz) {
@@ -103,6 +105,10 @@ void init(JNIEnv *env, jobject clazz, jint api_level) {
 void addIORule(JNIEnv *env, jclass clazz, jstring target_path,
                jstring relocate_path) {
     ALOGD("set addIORule");
+    if (target_path == nullptr || relocate_path == nullptr) {
+        ALOGE("addIORule: null path (target=%p, relocate=%p), rule skipped", target_path, relocate_path);
+        return;
+    }
     IO::addRule(env->GetStringUTFChars(target_path, JNI_FALSE),
                 env->GetStringUTFChars(relocate_path, JNI_FALSE));
 }

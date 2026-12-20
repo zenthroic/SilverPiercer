@@ -12,6 +12,7 @@
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <sys/prctl.h>
+#include <dlfcn.h>
 
 #define DIAG_TAG "BBDiag"
 #define DLOGE(...) __android_log_print(ANDROID_LOG_ERROR, DIAG_TAG, __VA_ARGS__)
@@ -131,9 +132,90 @@ static void installPthreadHook() {
     }
 }
 
+// ---------------------------------------------------------------- termination / EGL tracing
+// Game SDKs often replace our signal handlers, so also log who ends the process and who
+// terminates the EGL display (EGL_BAD_DISPLAY). Logging only; every call is passed through.
+static void logCaller(const char *what, void *addr, long arg) {
+    const char *lib = "?";
+    long off = 0;
+    Dl_info di;
+    if (addr != nullptr && dladdr(addr, &di) != 0 && di.dli_fname != nullptr) {
+        lib = di.dli_fname;
+        off = (long) ((char *) addr - (char *) di.dli_fbase);
+    }
+    char tname[32] = {0};
+    prctl(PR_GET_NAME, (unsigned long) tname, 0, 0, 0);
+    DLOGE("%s arg=%ld pid=%d tid=%d thread=%s caller=%s+0x%lx", what, arg, getpid(),
+          (int) syscall(SYS_gettid), tname, lib, off);
+}
+
+static void (*orig_abort)(void) = nullptr;
+static void (*orig_exit)(int) = nullptr;
+static void (*orig__exit)(int) = nullptr;
+static int (*orig_kill)(pid_t, int) = nullptr;
+static unsigned int (*orig_eglTerminate)(void *) = nullptr;
+
+static void new_abort(void) {
+    logCaller("abort()", __builtin_return_address(0), 0);
+    orig_abort();
+    __builtin_trap();
+}
+
+static void new_exit(int status) {
+    logCaller("exit()", __builtin_return_address(0), status);
+    orig_exit(status);
+    __builtin_trap();
+}
+
+static void new__exit(int status) {
+    logCaller("_exit()", __builtin_return_address(0), status);
+    orig__exit(status);
+    __builtin_trap();
+}
+
+static int new_kill(pid_t pid, int sig) {
+    if (sig != 0 && (pid == getpid() || pid == 0)) {
+        logCaller("kill(self)", __builtin_return_address(0), sig);
+    }
+    return orig_kill(pid, sig);
+}
+
+static unsigned int new_eglTerminate(void *display) {
+    logCaller("eglTerminate()", __builtin_return_address(0), (long) display);
+    return orig_eglTerminate(display);
+}
+
+static void hookSymbol(const char *lib, const char *name, void *replacement, void **orig) {
+    void *handle = xdl_open(lib, XDL_DEFAULT);
+    if (!handle) {
+        DLOGE("trace hook %s: cannot open %s", name, lib);
+        return;
+    }
+    void *sym = xdl_sym(handle, name, nullptr);
+    xdl_close(handle);
+    if (!sym) {
+        DLOGE("trace hook %s: symbol not found in %s", name, lib);
+        return;
+    }
+    int r = DobbyHook(sym, replacement, orig);
+    if (r != 0) {
+        DLOGE("trace hook %s: DobbyHook failed (%d)", name, r);
+        *orig = nullptr;
+    }
+}
+
+static void installTraceHooks() {
+    hookSymbol("libc.so", "abort", (void *) new_abort, (void **) &orig_abort);
+    hookSymbol("libc.so", "exit", (void *) new_exit, (void **) &orig_exit);
+    hookSymbol("libc.so", "_exit", (void *) new__exit, (void **) &orig__exit);
+    hookSymbol("libc.so", "kill", (void *) new_kill, (void **) &orig_kill);
+    hookSymbol("libEGL.so", "eglTerminate", (void *) new_eglTerminate, (void **) &orig_eglTerminate);
+}
+
 void DiagnosticsHook::init() {
     if (sInstalled) return;
     sInstalled = true;
     installSignalHandlers();
     installPthreadHook();
+    installTraceHooks();
 }

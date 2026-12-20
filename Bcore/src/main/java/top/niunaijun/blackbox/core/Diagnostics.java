@@ -21,8 +21,13 @@ public class Diagnostics {
     private static boolean sInstalled = false;
 
     public static synchronized void install(Context context) {
-        if (sInstalled || context == null) return;
+        if (sInstalled) return;
+        if (context == null) {
+            Slog.e(TAG, "Diagnostics.install: context is null in pid " + Process.myPid() + ", not installed");
+            return;
+        }
         sInstalled = true;
+        Slog.e(TAG, "java diagnostics installed, pid=" + Process.myPid() + " " + memoryState(context));
         final Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
         try {
             app.registerComponentCallbacks(new ComponentCallbacks2() {
@@ -53,7 +58,10 @@ public class Diagnostics {
             ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
             if (am == null) return;
             List<ApplicationExitInfo> list = am.getHistoricalProcessExitReasons(context.getPackageName(), 0, 5);
-            if (list == null) return;
+            if (list == null || list.isEmpty()) {
+                Slog.e(TAG, "previous exits: none recorded for " + context.getPackageName());
+                return;
+            }
             for (ApplicationExitInfo i : list) {
                 Slog.e(TAG, "previous exit: process=" + i.getProcessName() + " pid=" + i.getPid()
                         + " reason=" + i.getReason() + " status=" + i.getStatus()

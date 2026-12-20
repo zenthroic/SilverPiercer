@@ -9,6 +9,7 @@ import android.os.Process;
 import android.text.TextUtils;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -19,7 +20,9 @@ import java.util.Set;
 import top.niunaijun.blackbox.BlackBoxCore;
 
 import top.niunaijun.blackbox.core.env.BEnvironment;
+import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.utils.FileUtils;
+import top.niunaijun.blackbox.utils.Slog;
 import top.niunaijun.blackbox.utils.TrieTree;
 
 
@@ -176,7 +179,19 @@ public class IOCore {
         String selfProc = "/proc/self/";
         String proc = "/proc/" + pid + "/";
 
-        String cmdline = new File(BEnvironment.getProcDir(appPid), "cmdline").getAbsolutePath();
+        File cmdlineFile = new File(BEnvironment.getProcDir(appPid), "cmdline");
+        // The service-side file can be missing (written after bind, or deleted by a previous
+        // process that used the same virtual pid). Game SDKs read /proc/<pid>/cmdline, so make
+        // sure the redirect target exists instead of letting open() fail with ENOENT.
+        String procName = BActivityThread.getAppProcessName();
+        if (!cmdlineFile.exists() && procName != null) {
+            try {
+                FileUtils.writeToFile(procName.getBytes(), cmdlineFile);
+            } catch (IOException e) {
+                Slog.e(TAG, "cannot create virtual cmdline " + cmdlineFile, e);
+            }
+        }
+        String cmdline = cmdlineFile.getAbsolutePath();
         rule.put(proc + "cmdline", cmdline);
         rule.put(selfProc + "cmdline", cmdline);
     }

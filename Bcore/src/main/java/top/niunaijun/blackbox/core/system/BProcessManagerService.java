@@ -201,7 +201,11 @@ public class BProcessManagerService implements ISystemService {
             }
             mPidsSelfLocked.remove(record);
 
-            removeProc(record);
+            if (isBpidInUseLocked(record)) {
+                Slog.w(TAG, "keeping proc dir: bpid " + record.bpid + " already reused by a live process");
+            } else {
+                removeProc(record);
+            }
             BNotificationManagerService.get().deletePackageNotification(record.getPackageName(), record.userId);
         }
     }
@@ -320,12 +324,23 @@ public class BProcessManagerService implements ISystemService {
         File cmdline = new File(BEnvironment.getProcDir(record.bpid), "cmdline");
         try {
             FileUtils.writeToFile(record.processName.getBytes(), cmdline);
-        } catch (IOException ignored) {
+        } catch (IOException e) {
+            Slog.e(TAG, "createProc failed for bpid " + record.bpid + " (" + record.processName + ")", e);
         }
     }
 
     private static void removeProc(ProcessRecord record) {
         FileUtils.deleteDir(BEnvironment.getProcDir(record.bpid));
+    }
+
+    // A new process may already own this virtual pid; its proc dir must not be deleted.
+    private boolean isBpidInUseLocked(ProcessRecord dead) {
+        for (Map<String, ProcessRecord> records : mProcessMap.values()) {
+            for (ProcessRecord r : records.values()) {
+                if (r != dead && r.bpid == dead.bpid) return true;
+            }
+        }
+        return false;
     }
 
     @Override
